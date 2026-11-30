@@ -45,7 +45,7 @@ button{font-family:inherit;cursor:pointer}
 #login .sub{text-align:center;color:var(--muted);font-size:16px;margin:6px 0 30px}
 .field{margin-bottom:16px}
 .field label{display:block;font-weight:700;font-size:16px;margin-bottom:8px}
-.field label .req{color:var(--orange-dk)}
+.field label .req,.section-title .req{color:var(--orange-dk)}
 .field input,.field select,.field textarea{width:100%;padding:16px;border:2px solid var(--line);border-radius:14px;font:400 18px 'Be Vietnam Pro';background:#fff;color:var(--ink)}
 .field select{min-height:58px}
 .field textarea{min-height:92px;resize:none;line-height:1.5;font-size:17px}
@@ -186,6 +186,10 @@ button{font-family:inherit;cursor:pointer}
 .reg-row .num{width:88px;text-align:center;flex-shrink:0}
 .reg-row .del{background:var(--bg);border:none;width:46px;height:46px;border-radius:12px;font-size:19px;color:var(--muted);flex-shrink:0}
 .reg-qty{width:100%;padding:15px;border:2px solid var(--line);border-radius:12px;font:600 17px 'Be Vietnam Pro';background:#fff}
+select.reg-qty{min-height:56px;color:var(--ink)}
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.filters .fr{display:flex;gap:10px}
+.filters .fr .reg-qty{flex:1;min-width:0}
 .reg-menu{background:var(--orange-soft);border-radius:14px;padding:12px 14px;margin-top:10px}
 .reg-menu .rm-title{font-size:16px;font-weight:800;margin-bottom:6px}
 .reg-menu .rm-line{display:flex;flex-direction:column;padding:6px 0;border-top:1px dashed var(--line)}
@@ -383,13 +387,13 @@ button{font-family:inherit;cursor:pointer}
       <button class="back" id="koBack" onclick="koBack()">← Thực đơn</button>
       <div id="koBody"></div>
     </div>
-    <button class="cartbar" id="kobar" style="bottom:calc(100px + env(safe-area-inset-bottom))" onclick="submitKOrder()"></button>
+    <button class="cartbar" id="kobar" style="bottom:calc(100px + env(safe-area-inset-bottom))" onclick="openKOCart()"></button>
   </div>
 
   <!-- LỊCH SỬ ĐƠN THỰC PHẨM — role Bếp -->
   <div class="screen" id="s-history">
     <div class="head"><h1>Lịch sử đơn</h1><p>Đơn thực phẩm gửi Kho tổng</p></div>
-    <div class="content"><div style="display:flex;gap:10px;margin-bottom:12px"><input class="reg-qty" type="date" id="kHistDate" min="2026-08-01" max="2026-08-31" onchange="pickKHistDate(this.value)"><button class="btn btn-outline" id="kHistClear" style="display:none;width:auto;min-height:0;padding:0 18px" onclick="document.getElementById('kHistDate').value='';pickKHistDate('')">Xóa</button></div><div id="kHistList"></div></div>
+    <div class="content"><div class="filters"><select class="reg-qty" id="kHistCampus" aria-label="Lọc điểm trường" onchange="kHistCampus=this.value;renderKHist()"></select><div class="fr"><input class="reg-qty" type="date" id="kHistDate" min="2026-08-01" max="2026-08-31" aria-label="Lọc ngày" onchange="pickKHistDate(this.value)"><button class="btn btn-outline" id="kHistClear" style="display:none;width:auto;min-height:0;padding:0 18px" onclick="clearKHistFilter()">Xóa lọc</button></div></div><div id="kHistList"></div></div>
   </div>
 
   <!-- CHI TIẾT ĐƠN THỰC PHẨM -->
@@ -423,7 +427,7 @@ button{font-family:inherit;cursor:pointer}
   <!-- ĐƠN HÀNG (danh sách) -->
   <div class="screen" id="s-orders">
     <div class="head"><h1>Đơn hàng</h1><p>Lịch sử đặt hàng của trường</p></div>
-    <div class="content"><div id="orderList"></div></div>
+    <div class="content"><div class="filters"><select class="reg-qty" id="oCampus" aria-label="Lọc điểm trường" onchange="oCampus=this.value;renderOrderList()"></select><div class="fr"><input class="reg-qty" type="date" id="oDate" min="2026-08-01" max="2026-08-31" aria-label="Lọc ngày giao" title="Ngày giao" onchange="oDate=this.value?this.value.slice(8,10)+'/'+this.value.slice(5,7):'';renderOrderList()"><button class="btn btn-outline" id="oClear" style="display:none;width:auto;min-height:0;padding:0 18px" onclick="clearOrderFilter()">Xóa lọc</button></div></div><div id="orderList"></div></div>
   </div>
 
   <!-- ĐƠN HÀNG (chi tiết) -->
@@ -464,6 +468,29 @@ button{font-family:inherit;cursor:pointer}
 
 <script>
 /* ===== Dữ liệu ===== */
+// Điểm trường: 1 trường có nhiều điểm trường (địa điểm khác nhau) nhưng chung 1 hiệu trưởng, 1 mã số thuế.
+// Key theo mode: kitchen = trường có bếp, shop = trường không bếp.
+const CAMPUSES={
+  kitchen:{school:'Trường TH Đoàn Thị Điểm', principal:'Nguyễn Thị Thu Hà', taxId:'0101 234 567', list:[
+    {id:'dtd-1', name:'Cơ sở 1 · Mỹ Đình', addr:'Số 1 Trần Văn Lai, Nam Từ Liêm'},
+    {id:'dtd-2', name:'Cơ sở 2 · Cầu Giấy', addr:'Ngõ 25 Trần Quốc Vượng, Cầu Giấy'},
+    {id:'dtd-3', name:'Cơ sở 3 · Tây Hồ', addr:'Số 12 Xuân La, Tây Hồ'},
+  ]},
+  shop:{school:'Trường TH Nghĩa Tân', principal:'Phạm Văn Long', taxId:'0101 765 432', list:[
+    {id:'nt-1', name:'Cơ sở 1 · Nghĩa Tân', addr:'Số 5 Tô Hiệu, Cầu Giấy'},
+    {id:'nt-2', name:'Cơ sở 2 · Cổ Nhuế', addr:'Số 88 Phạm Văn Đồng, Bắc Từ Liêm'},
+  ]},
+};
+const ALL_CAMPUS=Object.values(CAMPUSES).flatMap(c=>c.list);
+// Bắt buộc chọn điểm trường khi đặt đơn (mọi role): chưa chọn → toast + không gửi
+function needCampus(v){if(v)return true;toast('⚠️ Vui lòng chọn điểm trường');return false;}
+function campusName(id){return (ALL_CAMPUS.find(c=>c.id===id)||{}).name||'';}
+// <option> điểm trường của trường đang đăng nhập; allLabel → thêm dòng "Tất cả" (dùng cho bộ lọc).
+// Không có allLabel → ô bắt buộc: thêm dòng gợi ý "Chọn điểm trường" khi chưa chọn.
+function campusOpts(sel,allLabel){
+  return (allLabel?`<option value="">${allLabel}</option>`:(sel?'':'<option value="" selected disabled>— Chọn điểm trường —</option>'))+
+    CAMPUSES[mode].list.map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${c.name}</option>`).join('');
+}
 // Thực đơn theo ngày: mỗi ngày tối đa 3 bữa (bữa sáng · trưa học sinh · trưa giáo viên).
 // type = tên bữa, ic = icon, dish = chi tiết món, portions = số suất, ing = thực phẩm.
 const TODAY_MENU={dow:'Thứ Hai', date:'17/08', meals:[
@@ -741,9 +768,9 @@ const REG_DAYS=[
   {dow:TODAY_MENU.dow, date:TODAY_MENU.date, today:true},
   ...UPCOMING.map(d=>({dow:d.dow, date:d.date})),
 ];
-let regRows=[], regDay=0;
+let regRows=[], regDay=0, regCampus='';
 function openRegister(){
-  regDay=0;
+  regDay=0; regCampus='';
   regRows=[{cls:'1A',qty:35},{cls:'1B',qty:34},{cls:'2A',qty:36},{cls:'2B',qty:33}];
   document.getElementById('sheet').innerHTML=`
     <div class="grab"></div>
@@ -754,7 +781,9 @@ function openRegister(){
       </div>
       <button class="x" onclick="closeModal()">✕</button>
     </div>
-    <div class="section-title" style="margin-top:12px">Chọn ngày</div>
+    <div class="section-title" style="margin-top:12px">Điểm trường <span class="req">*</span></div>
+    <select class="reg-qty" id="regCampus" onchange="regCampus=this.value">${campusOpts(regCampus)}</select>
+    <div class="section-title">Chọn ngày</div>
     <div class="day-chips" id="regDayChips"></div>
     <button class="btn btn-outline" id="regMenuBtn" style="min-height:50px;padding:13px;margin-top:10px" onclick="toggleRegMenu()">🍽️ Xem thực đơn</button>
     <div class="reg-menu" id="regMenu" style="display:none"></div>
@@ -810,10 +839,11 @@ function recalcReg(){
   document.getElementById('regTotal').textContent='Tổng: '+regTotalSuat().toLocaleString('vi-VN')+' suất';
 }
 function submitRegister(){
+  if(!needCampus(regCampus))return;
   const n=regTotalSuat();
   const d=REG_DAYS[regDay];
   closeModal();
-  toast('✅ Đã đăng ký '+n.toLocaleString('vi-VN')+' suất ăn · '+d.dow+' '+d.date);
+  toast('✅ Đã đăng ký '+n.toLocaleString('vi-VN')+' suất ăn · '+campusName(regCampus)+' · '+d.dow+' '+d.date);
 }
 
 /* ===== Báo cáo — lịch sử theo ngày ===== */
@@ -1118,11 +1148,11 @@ const BATCH_SUPS=[...new Set(FOODS.map(f=>f.sup))];
 
 // Đơn hàng (mới nhất trước). status: 'Chờ duyệt' | 'Hoàn thành'
 let ORDERS=[
-  {id:'DH-0816', date:'16/08/2026', deliver:'Thứ Hai 17/08', status:'Hoàn thành',
+  {id:'DH-0816', date:'16/08/2026', deliver:'Thứ Hai 17/08', campus:'nt-1', status:'Hoàn thành',
    lines:[['gao',95],['lon',62],['cut',18],['dua',70]]},
-  {id:'DH-0815', date:'15/08/2026', deliver:'Thứ Sáu 15/08', status:'Hoàn thành',
+  {id:'DH-0815', date:'15/08/2026', deliver:'Thứ Sáu 15/08', campus:'nt-2', status:'Hoàn thành',
    lines:[['gao',90],['cai',40],['sua',1250]]},
-  {id:'DH-0813', date:'13/08/2026', deliver:'Thứ Tư 13/08', status:'Chờ duyệt',
+  {id:'DH-0813', date:'13/08/2026', deliver:'Thứ Tư 13/08', campus:'nt-1', status:'Chờ duyệt',
    lines:[['gao',88],['basa',58],['ca',30]]},
 ];
 let ODSEQ=17;
@@ -1137,6 +1167,8 @@ const PAYMENTS=[
 let shopCat=-1; // tab loại thực phẩm đang chọn ở màn Đặt hàng (-1 = Tất cả)
 let cart={}; // id -> qty (cho phép số thập phân, vd 2,5 kg)
 let editingOrder=null; // index trong ORDERS khi đang sửa đơn
+let shopCampus=''; // điểm trường nhận hàng khi đặt đơn (bắt buộc chọn)
+let oDate='', oCampus=''; // bộ lọc màn Đơn hàng: ngày giao (dd/MM) + điểm trường
 
 // Tìm thực phẩm không phân biệt dấu (gõ "rau muong" vẫn ra "Rau muống")
 function fold(s){return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');}
@@ -1246,6 +1278,8 @@ function openCart(){
       <div><div class="tag">${editingOrder!==null?'SỬA ĐƠN '+ORDERS[editingOrder].id:'GIỎ HÀNG'} · GIAO NGÀY ${ddText}</div><h2>${editingOrder!==null?'Xác nhận sửa đơn':'Xác nhận đặt hàng'}</h2></div>
       <button class="x" onclick="closeModal()">✕</button>
     </div>
+    <div class="section-title" style="margin-top:12px">Giao đến điểm trường <span class="req">*</span></div>
+    <select class="reg-qty" onchange="shopCampus=this.value">${campusOpts(shopCampus)}</select>
     <div style="margin-top:8px">
       ${entries.map(([id,q])=>{
         const it=ITEM[id];
@@ -1266,6 +1300,7 @@ function openCart(){
 }
 function placeOrder(){
   if(!cartCount()){toast('Giỏ hàng đang trống');return;}
+  if(!needCampus(shopCampus))return;
   const dd=document.getElementById('deliverDate').value;
   const ddText=dd?('Giao '+dd.split('-').reverse().slice(0,2).join('/')):'Giao trong ngày';
   const total=cartTotal();
@@ -1273,6 +1308,8 @@ function placeOrder(){
     const i=editingOrder, o=ORDERS[i], old=orderTotal(o);
     o.lines=Object.entries(cart).filter(([,q])=>q>0);
     o.deliver=ddText;
+    o.campus=shopCampus;
+    shopCampus='';
     DEBT+=total-old;
     editingOrder=null; cart={};
     closeModal(); renderShop(); renderCartBar();
@@ -1281,22 +1318,28 @@ function placeOrder(){
     openOrder(i);
     return;
   }
+  const camp=shopCampus;
   ORDERS.unshift({
-    id:'DH-08'+(ODSEQ++), date:'17/08/2026', deliver:ddText, status:'Chờ duyệt',
+    id:'DH-08'+(ODSEQ++), date:'17/08/2026', deliver:ddText, campus:camp, status:'Chờ duyệt',
     lines:Object.entries(cart).filter(([,q])=>q>0)
   });
+  shopCampus='';
   DEBT+=total;
   cart={};
   closeModal();
   renderShop();renderCartBar();
-  toast('✅ Đã gửi đơn '+vnd(total)+' · chờ Kho tổng duyệt');
+  toast('✅ Đã gửi đơn '+vnd(total)+' · '+campusName(camp)+' · chờ Kho tổng duyệt');
   tabShop('orders',navShopBtn('orders'));
 }
 
 /* ----- Đơn hàng ----- */
 function orderTotal(o){return o.lines.reduce((s,[id,q])=>s+ITEM[id].price*q,0);}
+function orderDay(o){const m=o.deliver.match(/(\d{2})\/(\d{2})/);return m?m[0]:'';}
+function clearOrderFilter(){oDate='';oCampus='';document.getElementById('oDate').value='';renderOrderList();}
 function renderOrderList(){
-  document.getElementById('orderList').innerHTML=ORDERS.map((o,i)=>{
+  document.getElementById('oCampus').innerHTML=campusOpts(oCampus,'Tất cả điểm trường');
+  document.getElementById('oClear').style.display=(oDate||oCampus)?'':'none';
+  document.getElementById('orderList').innerHTML=ORDERS.map((o,i)=>({o,i})).filter(({o})=>(!oDate||orderDay(o)===oDate)&&(!oCampus||o.campus===oCampus)).map(({o,i})=>{
     const badge=o.status==='Hoàn thành'
       ? '<span class="badge done">Hoàn thành</span>'
       : '<span class="badge pending">Chờ duyệt</span>';
@@ -1304,13 +1347,14 @@ function renderOrderList(){
       <span class="ic">${o.status==='Hoàn thành'?'✅':'🕒'}</span>
       <span class="info">
         <b>${o.id}</b>
+        <span class="sub" style="display:block">📍 ${campusName(o.campus)}</span>
         <span class="sub">${o.deliver} · ${o.lines.length} mặt hàng</span>
         <span class="amt">${vnd(orderTotal(o))}</span>
         <span>${badge}</span>
       </span>
       <span class="chev">›</span>
     </button>`;
-  }).join('');
+  }).join('')||'<div class="empty" style="padding:30px 0">Không có đơn phù hợp bộ lọc</div>';
 }
 function openOrder(i){
   const o=ORDERS[i];
@@ -1321,6 +1365,7 @@ function openOrder(i){
     <div class="today" style="margin-bottom:16px">
       <div class="tag">ĐƠN ${o.id} · ĐẶT ${o.date}</div>
       <h2>${o.deliver}</h2>
+      <div style="font-size:16px;font-weight:600;margin:4px 0 8px">📍 ${campusName(o.campus)}</div>
       ${badge}
     </div>
     <div class="section-title" style="margin-top:0">Chi tiết đơn</div>
@@ -1341,6 +1386,7 @@ function openOrder(i){
 function editOrder(i){
   const o=ORDERS[i];
   editingOrder=i;
+  shopCampus=o.campus||shopCampus;
   cart=Object.fromEntries(o.lines.map(([id,q])=>[id,q]));
   const m=o.deliver.match(/(\d{2})\/(\d{2})/);
   if(m)document.getElementById('deliverDate').value=`2026-${m[2]}-${m[1]}`;
@@ -1348,7 +1394,7 @@ function editOrder(i){
   toast('✏️ Đang sửa đơn '+o.id+' — chỉnh số lượng rồi bấm giỏ hàng');
 }
 function cancelEdit(){
-  editingOrder=null; cart={};
+  editingOrder=null; cart={}; shopCampus='';
   renderShop();
   toast('Đã hủy sửa đơn');
 }
@@ -1397,14 +1443,14 @@ function menuBrief(d){return d.meals.map(m=>({ic:m.ic,type:m.type,dish:m.dish,po
 
 // Đơn thực phẩm (mới nhất trước). status: 'Chờ duyệt' | 'Hoàn thành'
 let KORDERS=[
-  {id:'DTP-0228', created:'16/08/2026', dow:'Thứ Hai', date:'17/08', portions:dayPortions(WEEK[0]),
+  {id:'DTP-0228', created:'16/08/2026', dow:'Thứ Hai', date:'17/08', campus:'dtd-1', portions:dayPortions(WEEK[0]),
    status:'Chờ duyệt', menu:menuBrief(WEEK[0]), lines:autoLines(WEEK[0])},
-  {id:'DTP-0227', created:'14/08/2026', dow:'Thứ Sáu', date:'15/08', portions:2275, status:'Hoàn thành',
+  {id:'DTP-0227', created:'14/08/2026', dow:'Thứ Sáu', date:'15/08', campus:'dtd-2', portions:2275, status:'Hoàn thành',
    menu:[{ic:'🍜',type:'Bữa sáng',dish:'Bún bò · Sữa tươi',portions:'980 suất'},
          {ic:'🍚',type:'Trưa · Học sinh',dish:'Cơm · Trứng chiên thịt · Canh rau ngót · Xoài',portions:'1.250 suất'},
          {ic:'🍱',type:'Trưa · Giáo viên',dish:'Cơm · Trứng chiên thịt · Canh rau ngót · Đậu xào · Xoài',portions:'45 suất'}],
    lines:[['bun',40],['bo',16],['sua',980],['gao',99],['trung',30],['xay',22]]},
-  {id:'DTP-0226', created:'13/08/2026', dow:'Thứ Năm', date:'14/08', portions:2275, status:'Hoàn thành',
+  {id:'DTP-0226', created:'13/08/2026', dow:'Thứ Năm', date:'14/08', campus:'dtd-3', portions:2275, status:'Hoàn thành',
    menu:[{ic:'🍙',type:'Bữa sáng',dish:'Xôi xéo · Sữa tươi',portions:'980 suất'},
          {ic:'🍚',type:'Trưa · Học sinh',dish:'Cơm · Thịt gà kho · Canh mồng tơi · Sữa chua',portions:'1.250 suất'},
          {ic:'🍱',type:'Trưa · Giáo viên',dish:'Cơm · Thịt gà kho · Canh mồng tơi · Rau luộc · Sữa chua',portions:'45 suất'}],
@@ -1424,14 +1470,14 @@ function openKOrder(i){
   closeModal();
   const d=WEEK[i];
   koEdit=null;
-  koDay={dow:d.dow, date:d.date, portions:dayPortions(d), menu:menuBrief(d)};
+  koDay={dow:d.dow, date:d.date, campus:'', portions:dayPortions(d), menu:menuBrief(d)};
   kcart=Object.fromEntries(autoLines(d));
   renderKOrder(); show('s-korder');
 }
 function editKOrder(i){
   const o=KORDERS[i];
   koEdit=i;
-  koDay={dow:o.dow, date:o.date, portions:o.portions, menu:o.menu};
+  koDay={dow:o.dow, date:o.date, campus:o.campus, portions:o.portions, menu:o.menu};
   kcart=Object.fromEntries(o.lines);
   renderKOrder(); show('s-korder');
 }
@@ -1440,7 +1486,7 @@ function koQtyInput(id,q){
   return `<input class="qty" type="text" inputmode="decimal" value="${String(q).replace('.',',')}"
     onfocus="this.select()" oninput="koSetQty('${id}',this.value)" onchange="koCommit('${id}')">`;
 }
-function koSetQty(id,v){const n=parseFloat(String(v).replace(',','.'));kcart[id]=isNaN(n)?0:rq(n);renderKOBar();}
+function koSetQty(id,v){const n=parseFloat(String(v).replace(',','.'));kcart[id]=isNaN(n)?0:rq(n);renderKOBar();koCartTot();}
 function koCommit(id){if(!(kcart[id]>0)){delete kcart[id];renderKOList();}}
 function koInc(id){kcart[id]=rq((kcart[id]||0)+1);renderKOList();}
 function koDec(id){kcart[id]=rq((kcart[id]||0)-1);if(kcart[id]<=0)delete kcart[id];renderKOList();}
@@ -1454,7 +1500,7 @@ function renderKOrder(){
       <div class="tag">THỰC ĐƠN · ${koDay.dow.toUpperCase()} ${koDay.date}</div>
       ${koDay.menu.map(m=>`<div style="font-size:16px;line-height:1.45;margin-top:8px">${m.ic} <b>${m.type}</b> · ${m.dish}</div>`).join('')}
     </div>
-    ${editing?'':`<div class="form-note">Đã tự điền theo ${koDay.portions.toLocaleString('vi-VN')} suất ăn đã đăng ký. Sửa số lượng nếu cần rồi bấm Tạo đơn.</div>`}
+    ${editing?'':`<div class="form-note">Đã tự điền theo ${koDay.portions.toLocaleString('vi-VN')} suất ăn đã đăng ký. Sửa số lượng nếu cần rồi bấm Xem đơn để chọn điểm trường và tạo đơn.</div>`}
     <div class="search"><span class="si">🔍</span><input type="text" enterkeyhint="search" id="koSearch" placeholder="Tìm thực phẩm…" oninput="renderKOList()"><button class="sx" onclick="clearSearch('koSearch',renderKOList)">✕</button></div>
     <div id="koList"></div>`;
   renderKOList();
@@ -1487,43 +1533,82 @@ function renderKOList(){
 function renderKOBar(){
   const bar=document.getElementById('kobar'), n=kcartLines().length;
   bar.classList.add('on');
-  bar.innerHTML=`<span>${koEdit!==null?'💾 Lưu đơn':'📝 Tạo đơn'} (${n})</span><span class="cright">${vnd(koTotal(kcartLines()))} <span style="font-size:22px">›</span></span>`;
+  bar.innerHTML=`<span>🧺 Xem đơn (${n})</span><span class="cright">${vnd(koTotal(kcartLines()))} <span style="font-size:22px">›</span></span>`;
+}
+/* ----- Xem lại đơn (bottom sheet, như giỏ hàng) — chọn điểm trường rồi mới tạo ----- */
+function koCartTot(){const el=document.getElementById('koCartTot');if(el)el.innerHTML=`<span>Tổng cộng (${kcartLines().length} mặt hàng)</span><b>${vnd(koTotal(kcartLines()))}</b>`;}
+function openKOCart(){
+  const lines=kcartLines();
+  if(!lines.length){closeModal();toast('Chưa có thực phẩm nào trong đơn');return;}
+  const editing=koEdit!==null;
+  document.getElementById('sheet').innerHTML=`
+    <div class="grab"></div>
+    <div class="sheet-head">
+      <div><div class="tag">${editing?'SỬA ĐƠN '+KORDERS[koEdit].id:'ĐƠN THỰC PHẨM'} · ${koDay.dow.toUpperCase()} ${koDay.date}</div><h2>${editing?'Xác nhận sửa đơn':'Xem lại đơn'}</h2></div>
+      <button class="x" onclick="closeModal()">✕</button>
+    </div>
+    <div class="section-title" style="margin-top:12px">Điểm trường <span class="req">*</span></div>
+    <select class="reg-qty" onchange="koDay.campus=this.value">${campusOpts(koDay.campus)}</select>
+    <div class="section-title">Thực phẩm đã chọn (${lines.length})</div>
+    <div>
+      ${lines.map(([id,q])=>{
+        const it=ITEM[id];
+        return `<div class="cart-row">
+          <span style="font-size:26px;width:46px;height:46px;display:flex;align-items:center;justify-content:center;background:var(--bg);border-radius:12px;flex-shrink:0">${it.ic}</span>
+          <span class="info"><b>${it.name}</b><span class="price">${vnd(it.price)} / ${it.unit}</span></span>
+          <div class="stepper">
+            <button onclick="koDec('${id}');openKOCart()">−</button>
+            ${koQtyInput(id,q)}
+            <button onclick="koInc('${id}');openKOCart()">+</button>
+          </div>
+        </div>`;
+      }).join('')}
+      <div class="total-row" id="koCartTot"><span>Tổng cộng (${lines.length} mặt hàng)</span><b>${vnd(koTotal(lines))}</b></div>
+      <button class="btn btn-orange" style="margin-top:14px" onclick="submitKOrder()">${editing?'LƯU THAY ĐỔI':'TẠO ĐƠN'}</button>
+    </div>`;
+  document.getElementById('modal').classList.add('on');
 }
 function submitKOrder(){
+  if(!needCampus(koDay.campus))return;
+  closeModal();
   const lines=kcartLines();
   if(koEdit!==null){
     const i=koEdit, o=KORDERS[i];
     o.lines=lines;
+    o.campus=koDay.campus;
     koEdit=null;
     toast('✅ Đã cập nhật đơn '+o.id+' · '+vnd(koTotal(lines)));
     openKHist(i);
     return;
   }
   KORDERS.unshift({id:'DTP-0'+(KOSEQ++), created:'17/08/2026', ...koDay, status:'Chờ duyệt', lines});
-  toast('✅ Đã tạo đơn thực phẩm · '+koDay.dow+' '+koDay.date+' · chờ Kho tổng duyệt');
+  toast('✅ Đã tạo đơn thực phẩm · '+campusName(koDay.campus)+' · '+koDay.dow+' '+koDay.date+' · chờ Kho tổng duyệt');
   openKHist(0);
 }
 
 /* ----- Lịch sử đơn ----- */
-let kHistDate=''; // dd/MM
+let kHistDate='', kHistCampus=''; // bộ lọc Lịch sử: ngày (dd/MM) + điểm trường
+function clearKHistFilter(){kHistDate='';kHistCampus='';document.getElementById('kHistDate').value='';renderKHist();}
 function pickKHistDate(v){ // v = yyyy-mm-dd từ ô chọn ngày
   kHistDate=v?v.slice(8,10)+'/'+v.slice(5,7):'';
   renderKHist();
 }
 function renderKHist(){
-  document.getElementById('kHistClear').style.display=kHistDate?'':'none';
-  document.getElementById('kHistList').innerHTML=KORDERS.map((o,i)=>({o,i})).filter(x=>!kHistDate||x.o.date===kHistDate).map(({o,i})=>`
+  document.getElementById('kHistCampus').innerHTML=campusOpts(kHistCampus,'Tất cả điểm trường');
+  document.getElementById('kHistClear').style.display=(kHistDate||kHistCampus)?'':'none';
+  document.getElementById('kHistList').innerHTML=KORDERS.map((o,i)=>({o,i})).filter(x=>(!kHistDate||x.o.date===kHistDate)&&(!kHistCampus||x.o.campus===kHistCampus)).map(({o,i})=>`
     <button class="order-card" onclick="openKHist(${i})">
       <span class="ic">${o.status==='Hoàn thành'?'✅':'🕒'}</span>
       <span class="info">
         <b>${o.dow} ${o.date} · ${o.id}</b>
+        <span class="sub" style="display:block">📍 ${campusName(o.campus)}</span>
         <span class="sub" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🍽️ ${koLunch(o.menu)}</span>
         <span class="sub">${o.menu.length} bữa · ${o.portions.toLocaleString('vi-VN')} suất · ${o.lines.length} mặt hàng</span>
         <span class="amt">${vnd(koTotal(o.lines))}</span>
         <span>${koBadge(o)}</span>
       </span>
       <span class="chev">›</span>
-    </button>`).join('')||'<div class="sub" style="text-align:center;padding:30px 0;color:var(--muted)">Không có đơn trong ngày này</div>';
+    </button>`).join('')||'<div class="sub" style="text-align:center;padding:30px 0;color:var(--muted)">Không có đơn phù hợp bộ lọc</div>';
 }
 function openKHist(i){
   const o=KORDERS[i];
@@ -1531,6 +1616,7 @@ function openKHist(i){
     <div class="today" style="margin-bottom:16px">
       <div class="tag">ĐƠN ${o.id} · TẠO ${o.created}</div>
       <h2>Cho ngày ${o.dow} ${o.date}</h2>
+      <div style="font-size:16px;font-weight:600;margin:4px 0 8px">📍 ${campusName(o.campus)}</div>
       ${koBadge(o)}
     </div>
     <div class="section-title" style="margin-top:0">Thực đơn ngày</div>
